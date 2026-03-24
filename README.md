@@ -1,0 +1,8 @@
+- biome
+- tailwindcss
+- CRUD - Phoenix Style
+- ShadCN Sidebar
+- htmx search
+- Modal Based Filters
+- Column Based Filters
+- Sheet Based UI

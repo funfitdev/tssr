@@ -4,8 +4,7 @@ import { renderToReadableStream } from "react-dom/server";
 
 // ─── Schema constraint ────────────────────────────────────────────────────────
 //
-// Structural type that matches Zod (v4) schemas — and any other library whose
-// schemas carry `_zod.output` / `_zod.input` phantom types and `safeParse`.
+// Structural type matching Zod v4 schemas (and any lib using _zod phantom types).
 
 export type AnySchema = {
 	readonly _zod: {
@@ -18,10 +17,6 @@ export type AnySchema = {
 type SchemaOutput<S extends AnySchema | undefined> = S extends AnySchema
 	? S["_zod"]["output"]
 	: Record<string, never>;
-
-type SchemaInput<S extends AnySchema | undefined> = S extends AnySchema
-	? S["_zod"]["input"]
-	: never;
 
 // ─── Param extraction ─────────────────────────────────────────────────────────
 
@@ -36,48 +31,207 @@ type PathParams<T extends string> = [ExtractParamNames<T>] extends [never]
 	? Record<string, never>
 	: Record<ExtractParamNames<T>, string>;
 
+// ─── Method + ActionResult ────────────────────────────────────────────────────
+
+export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+/**
+ * A handler may return rendered JSX **or** a raw Response (e.g. redirect).
+ *
+ * @example
+ * // Render HTML
+ * return <Layout>…</Layout>
+ *
+ * // Redirect after form submission (PRG pattern)
+ * return Response.redirect("/products", 303)
+ *
+ * // Custom response
+ * return new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json" } })
+ */
+export type ActionResult = JSX.Element | Response;
+
 // ─── Route definition ─────────────────────────────────────────────────────────
 
-export type PageProps<
+export type ActionProps<
 	TPath extends string,
 	TSearch extends AnySchema | undefined,
 > = {
 	params: PathParams<TPath>;
+	/** Parsed + validated query params. Always empty for non-GET routes. */
 	search: SchemaOutput<TSearch>;
 	request: Request;
 };
+
+/** Alias kept for backwards-compat with GET-only page components. */
+export type PageProps<
+	TPath extends string,
+	TSearch extends AnySchema | undefined,
+> = ActionProps<TPath, TSearch>;
 
 export type RouteConfig<
 	TPath extends string = string,
 	TSearch extends AnySchema | undefined = undefined,
 > = {
+	readonly method: Method;
 	readonly path: TPath;
-	readonly component: (
-		props: PageProps<TPath, TSearch>,
-	) => Promise<JSX.Element> | JSX.Element;
+	readonly handler: (
+		props: ActionProps<TPath, TSearch>,
+	) => Promise<ActionResult> | ActionResult;
 	readonly search?: TSearch;
 };
 
+// ─── Route helpers ────────────────────────────────────────────────────────────
+
 /**
- * Declare a single route. Pass a Zod object schema as `options.search` to get
- * automatic query-param validation and typed `search` in the component.
+ * Declare a GET route. Attach a Zod schema via `options.search` for typed,
+ * validated query params.
  *
  * @example
- * route('/posts/:id', PostPage)
- * route('/search', SearchPage, { search: z.object({ q: z.string().optional() }) })
+ * get("/posts", PostsPage, { search: z.object({ page: z.coerce.number().default(1) }) })
  */
-export function route<
+export function get<
 	TPath extends string,
 	TSearch extends AnySchema | undefined = undefined,
 >(
 	path: TPath,
-	component: RouteConfig<TPath, TSearch>["component"],
+	handler: RouteConfig<TPath, TSearch>["handler"],
 	options?: { search?: TSearch },
 ): RouteConfig<TPath, TSearch> {
-	return { path, component, search: options?.search } as RouteConfig<
-		TPath,
-		TSearch
-	>;
+	return {
+		method: "GET",
+		path,
+		handler,
+		search: options?.search,
+	} as RouteConfig<TPath, TSearch>;
+}
+
+/** Declare a POST route (form submissions, creates). */
+export function post<TPath extends string>(
+	path: TPath,
+	handler: RouteConfig<TPath, undefined>["handler"],
+): RouteConfig<TPath, undefined> {
+	return { method: "POST", path, handler };
+}
+
+/** Declare a PUT route (full resource replacement). */
+export function put<TPath extends string>(
+	path: TPath,
+	handler: RouteConfig<TPath, undefined>["handler"],
+): RouteConfig<TPath, undefined> {
+	return { method: "PUT", path, handler };
+}
+
+/** Declare a PATCH route (partial update). */
+export function patch<TPath extends string>(
+	path: TPath,
+	handler: RouteConfig<TPath, undefined>["handler"],
+): RouteConfig<TPath, undefined> {
+	return { method: "PATCH", path, handler };
+}
+
+/** Declare a DELETE route. (`delete` is a reserved word so this is `del`.) */
+export function del<TPath extends string>(
+	path: TPath,
+	handler: RouteConfig<TPath, undefined>["handler"],
+): RouteConfig<TPath, undefined> {
+	return { method: "DELETE", path, handler };
+}
+
+// ─── Resources ────────────────────────────────────────────────────────────────
+//
+// Mirrors Phoenix's `resources` macro. Spread the result into your route list:
+//
+//   const routes = [
+//     get("/", HomePage),
+//     ...resources("/products", ProductController),
+//   ] as const
+//
+// Generated routes (only actions present on the controller are registered):
+//
+//   GET    /base          → index   list all
+//   GET    /base/new      → new     render create form   ← before /:id !
+//   POST   /base          → create  handle form submit
+//   GET    /base/:id      → show    render one record
+//   GET    /base/:id/edit → edit    render edit form
+//   PUT    /base/:id      → update  handle full replace
+//   PATCH  /base/:id      → update  handle partial update (same handler)
+//   DELETE /base/:id      → delete  handle deletion
+//
+// Note: typed Link paths come only from explicit get() calls; resources()
+// routes use `string` paths internally. Use explicit get() if you need
+// compile-time path checking in <Link>.
+
+type AnyHandler = (props: {
+	params: Record<string, string>;
+	search: unknown;
+	request: Request;
+}) => Promise<ActionResult> | ActionResult;
+
+export type ResourceController<TBase extends string> = {
+	/** GET  /base          — list view */
+	index?: RouteConfig<TBase, AnySchema | undefined>["handler"];
+	/** GET  /base/new      — new-record form */
+	new?: RouteConfig<TBase, undefined>["handler"];
+	/** POST /base          — create action */
+	create?: RouteConfig<TBase, undefined>["handler"];
+	/** GET  /base/:id      — detail view */
+	show?: RouteConfig<`${TBase}/:id`, undefined>["handler"];
+	/** GET  /base/:id/edit — edit form */
+	edit?: RouteConfig<`${TBase}/:id`, undefined>["handler"];
+	/** PUT + PATCH /base/:id — update action */
+	update?: RouteConfig<`${TBase}/:id`, undefined>["handler"];
+	/** DELETE /base/:id    — delete action */
+	delete?: RouteConfig<`${TBase}/:id`, undefined>["handler"];
+};
+
+export function resources<TBase extends string>(
+	base: TBase,
+	controller: ResourceController<TBase>,
+): AnyRouteConfig[] {
+	const cast = (h: unknown) => h as AnyHandler;
+	const r: AnyRouteConfig[] = [];
+	// /new MUST be registered before /:id so the literal segment wins
+	if (controller.index)
+		r.push({ method: "GET", path: base, handler: cast(controller.index) });
+	if (controller.new)
+		r.push({
+			method: "GET",
+			path: `${base}/new`,
+			handler: cast(controller.new),
+		});
+	if (controller.create)
+		r.push({ method: "POST", path: base, handler: cast(controller.create) });
+	if (controller.show)
+		r.push({
+			method: "GET",
+			path: `${base}/:id`,
+			handler: cast(controller.show),
+		});
+	if (controller.edit)
+		r.push({
+			method: "GET",
+			path: `${base}/:id/edit`,
+			handler: cast(controller.edit),
+		});
+	if (controller.update) {
+		r.push({
+			method: "PUT",
+			path: `${base}/:id`,
+			handler: cast(controller.update),
+		});
+		r.push({
+			method: "PATCH",
+			path: `${base}/:id`,
+			handler: cast(controller.update),
+		});
+	}
+	if (controller.delete)
+		r.push({
+			method: "DELETE",
+			path: `${base}/:id`,
+			handler: cast(controller.delete),
+		});
+	return r;
 }
 
 // ─── Path matching ────────────────────────────────────────────────────────────
@@ -150,7 +304,6 @@ function withDoctype(
 
 // ─── Link types ───────────────────────────────────────────────────────────────
 
-// Convenience alias used throughout as the upper bound
 type AnyRouteConfig = RouteConfig<string, AnySchema | undefined>;
 
 type RouteLinkProps<R extends AnyRouteConfig> =
@@ -163,52 +316,56 @@ type RouteLinkProps<R extends AnyRouteConfig> =
 					: { search?: never })
 		: never;
 
+/**
+ * Props for the typed Link component. Only GET routes are valid `to` targets —
+ * non-GET routes are forms, not anchors.
+ */
 export type LinkProps<T extends readonly AnyRouteConfig[]> = Omit<
 	React.AnchorHTMLAttributes<HTMLAnchorElement>,
 	"href"
-> & { children?: React.ReactNode } & RouteLinkProps<T[number]>;
+> & { children?: React.ReactNode } & RouteLinkProps<
+		Extract<T[number], { method: "GET" }>
+	>;
 
 // ─── Router ───────────────────────────────────────────────────────────────────
 
 export type Router<T extends readonly AnyRouteConfig[]> = {
-	/** Drop-in Bun request handler — use as `"/*": handle` in Bun.serve routes */
+	/** Drop-in Bun request handler — use as `"/*": router.handle` */
 	handle: (req: Request) => Promise<Response>;
-	/** Type-safe anchor: only accepts paths declared in your route list */
+	/** Type-safe anchor — only accepts paths with a registered GET route */
 	Link: (props: LinkProps<T>) => JSX.Element;
 };
 
 export function createRouter<const T extends readonly AnyRouteConfig[]>(
 	routes: T,
 ): Router<T> {
-	// Widen the route array to a simple internal type so we can call safeParse
-	// without fighting Zod's variance annotations. Type safety is enforced at
-	// the route() call-site; inside the router we only need structural access.
 	type InternalRoute = {
+		method: Method;
 		path: string;
-		component: (props: {
-			params: Record<string, string>;
-			search: Record<string, unknown>;
-			request: Request;
-		}) => Promise<JSX.Element> | JSX.Element;
+		handler: AnyHandler;
 		search?: AnySchema;
 	};
 	const internal = routes as unknown as readonly InternalRoute[];
 
 	async function handle(req: Request): Promise<Response> {
 		const url = new URL(req.url);
-		// Normalise trailing slash so "/about/" matches "/about"
 		const pathname = url.pathname.replace(/\/$/, "") || "/";
+		const method = req.method.toUpperCase() as Method;
+
+		let pathMatched = false;
 
 		for (const r of internal) {
 			const params = matchPath(r.path, pathname);
 			if (params === null) continue;
+			pathMatched = true;
+
+			if (r.method !== method) continue;
 
 			let search: Record<string, unknown> = {};
-			if (r.search) {
+			if (r.search && method === "GET") {
 				const raw = Object.fromEntries(url.searchParams.entries());
 				const result = r.search.safeParse(raw);
 				if (!result.success) {
-					// Redirect to the same path with schema defaults applied
 					const defaults = r.search.safeParse({});
 					if (defaults.success) {
 						const fallback = buildHref(
@@ -224,8 +381,11 @@ export function createRouter<const T extends readonly AnyRouteConfig[]>(
 			}
 
 			try {
-				const element = await r.component({ params, search, request: req });
-				const stream = await renderToReadableStream(element, {
+				const result = await r.handler({ params, search, request: req });
+				// Handler returned a plain Response (redirect, JSON, etc.) — pass through
+				if (result instanceof Response) return result;
+				// Handler returned JSX — render to streaming HTML
+				const stream = await renderToReadableStream(result, {
 					onError: (err) => console.error("[render]", err),
 				});
 				return new Response(withDoctype(stream), {
@@ -237,7 +397,9 @@ export function createRouter<const T extends readonly AnyRouteConfig[]>(
 			}
 		}
 
-		return new Response("Not Found", { status: 404 });
+		return new Response(pathMatched ? "Method Not Allowed" : "Not Found", {
+			status: pathMatched ? 405 : 404,
+		});
 	}
 
 	function Link(props: LinkProps<T>) {
@@ -261,5 +423,5 @@ export function createRouter<const T extends readonly AnyRouteConfig[]>(
 	return { handle, Link };
 }
 
-// Convenience re-export for callers that need to type search schemas
-export type { SchemaInput, SchemaOutput };
+// Convenience re-exports
+export type { SchemaOutput };
