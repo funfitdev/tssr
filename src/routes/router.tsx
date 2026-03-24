@@ -90,10 +90,10 @@ function matchPath(
 	const up = pathname.split("/");
 	if (pp.length !== up.length) return null;
 	const params: Record<string, string> = {};
-	for (let i = 0; i < pp.length; i++) {
-		if (pp[i]!.startsWith(":")) {
-			params[pp[i]!.slice(1)] = decodeURIComponent(up[i] ?? "");
-		} else if (pp[i] !== up[i]) {
+	for (const [i, seg] of pp.entries()) {
+		if (seg.startsWith(":")) {
+			params[seg.slice(1)] = decodeURIComponent(up[i] ?? "");
+		} else if (seg !== up[i]) {
 			return null;
 		}
 	}
@@ -119,7 +119,7 @@ export function buildHref(
 			if (val !== undefined && val !== null) qs.set(key, String(val));
 		}
 		const s = qs.toString();
-		if (s) href += "?" + s;
+		if (s) href += `?${s}`;
 	}
 	return href;
 }
@@ -262,4 +262,4 @@ export function createRouter<const T extends readonly AnyRouteConfig[]>(
 }
 
 // Convenience re-export for callers that need to type search schemas
-export type { SchemaOutput, SchemaInput };
+export type { SchemaInput, SchemaOutput };
