@@ -1,0 +1,33 @@
+{
+  "name": "tssr",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "scripts": {
+    "dev": "bun run scripts/dev.ts",
+    "css:dev": "bunx @tailwindcss/cli -i src/styles.css -o public/styles.css --watch",
+    "css:build": "bunx @tailwindcss/cli -i src/styles.css -o public/styles.css --minify"
+  },
+  "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.0.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "shadcn": "^4.1.0",
+    "tailwind-merge": "^3.5.0",
+    "tailwindcss": "^4.1.18",
+    "tw-animate-css": "^1.4.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@tailwindcss/typography": "^0.5.16",
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.3",
+    "bun-types": "latest",
+    "typescript": "^5.7.2"
+  }
+}
