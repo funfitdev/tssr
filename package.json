@@ -11,13 +11,17 @@
     "css:build": "bunx @tailwindcss/cli -i src/styles.css -o public/styles.css --minify",
     "check": "bunx biome check src/ scripts/ && bun x tsc --noEmit",
     "check:fix": "bunx biome check --write src/ scripts/ && bun x tsc --noEmit",
-    "housekeep": "bun run scripts/housekeep.ts"
+    "housekeep": "bun run scripts/housekeep.ts",
+    "db:migrate": "bun run scripts/migrate.ts up",
+    "db:rollback": "bun run scripts/migrate.ts down",
+    "db:version": "bun run scripts/migrate.ts version",
+    "db:create": "bun run scripts/migrate.ts create",
+    "db:seed": "bun run scripts/seed.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.0.1",
-    "pg": "^8.20.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "tailwind-merge": "^3.5.0",
@@ -29,7 +33,6 @@
     "@biomejs/biome": "^2.4.8",
     "@tailwindcss/typography": "^0.5.16",
     "@types/node": "^22.10.2",
-    "@types/pg": "^8.20.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.3",
     "bun-types": "latest",

@@ -1,5 +1,9 @@
 node_modules
 .DS_Store
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+public/styles.css
 dist
 dist-ssr
 *.local

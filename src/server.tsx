@@ -1,3 +1,4 @@
+import { applyMethodOverride } from "#/admin/method-override";
 import { router } from "./routes";
 
 const port = Number(process.env.PORT ?? 3000);
@@ -9,7 +10,7 @@ Bun.serve({
 			const path = new URL(req.url).pathname.slice(1);
 			return new Response(Bun.file(path));
 		},
-		"/*": router.handle,
+		"/*": async (req) => router.handle(await applyMethodOverride(req)),
 	},
 });
 

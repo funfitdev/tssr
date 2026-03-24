@@ -1,3 +1,15 @@
+import { adminHandler } from "#/admin/index";
+import {
+	createAction,
+	deleteAction,
+	updateAction,
+} from "#/admin/views/actions";
+import { dashboardPage } from "#/admin/views/dashboard";
+import { deleteConfirm } from "#/admin/views/delete";
+import { editForm, newForm } from "#/admin/views/form";
+import { historyView } from "#/admin/views/history";
+import { listView } from "#/admin/views/list";
+import { loginAction, loginPage, logoutAction } from "#/admin/views/login";
 import HomePage from "#/pages/home";
 import ProductDetailPage from "#/pages/product-detail";
 import ProductsPage, { productsSearch } from "#/pages/products";
@@ -32,6 +44,50 @@ export type { ActionProps, PageProps } from "#/routes/router";
 // Explicit style (used below) — full control, typed Link paths:
 
 const routes = [
+	// ─── Admin ───────────────────────────────────────────────────────────────
+	// Auth (no guard)
+	get("/admin/login", loginPage),
+	post("/admin/login", loginAction),
+	post("/admin/logout", logoutAction),
+
+	// Dashboard
+	get("/admin", adminHandler(dashboardPage)),
+
+	// Resource CRUD — :resource maps to registry key ("users", "groups", …)
+	get(
+		"/admin/:resource",
+		adminHandler(listView, "view", (p) => p.resource),
+	),
+	get(
+		"/admin/:resource/new",
+		adminHandler(newForm, "add", (p) => p.resource),
+	),
+	post(
+		"/admin/:resource",
+		adminHandler(createAction, "add", (p) => p.resource),
+	),
+	get(
+		"/admin/:resource/:id/edit",
+		adminHandler(editForm, "change", (p) => p.resource),
+	),
+	put(
+		"/admin/:resource/:id",
+		adminHandler(updateAction, "change", (p) => p.resource),
+	),
+	get(
+		"/admin/:resource/:id/delete",
+		adminHandler(deleteConfirm, "delete", (p) => p.resource),
+	),
+	del(
+		"/admin/:resource/:id",
+		adminHandler(deleteAction, "delete", (p) => p.resource),
+	),
+	get(
+		"/admin/:resource/:id/history",
+		adminHandler(historyView, "view", (p) => p.resource),
+	),
+
+	// ─── App ─────────────────────────────────────────────────────────────────
 	get("/", HomePage),
 
 	// List — Zod search schema gives typed + validated query params
